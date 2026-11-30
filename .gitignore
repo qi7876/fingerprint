@@ -1,6 +1,7 @@
 node_modules/
 dist/
 src/core/output.js
+public/webrtc-protect.js
 /fingerprint-chrome.zip
 
 *.log

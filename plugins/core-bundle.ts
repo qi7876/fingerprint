@@ -8,12 +8,19 @@ import {
   type ViteDevServer,
 } from 'vite'
 
-type CoreBundleOptions = {
-  inputFilePath: string
-  outputFilePath: string
-  functionName: string
-  params: string
-}
+type CoreBundleOptions =
+  | {
+      format?: 'function'
+      inputFilePath: string
+      outputFilePath: string
+      functionName: string
+      params: string
+    }
+  | {
+      format: 'iife'
+      inputFilePath: string
+      outputFilePath: string
+    }
 
 export const coreBundle = (options: CoreBundleOptions): Plugin => {
   let inputPath = ''
@@ -22,7 +29,9 @@ export const coreBundle = (options: CoreBundleOptions): Plugin => {
   const bundle = async (): Promise<void> => {
     const source = readFileSync(inputPath, 'utf8')
     const result = await transformWithOxc(source, inputPath, { lang: 'ts' })
-    const output = `export function ${options.functionName}(${options.params}) {\n${result.code}\n}\n`
+    const output = options.format === 'iife'
+      ? `(() => {\n${result.code}\n})();\n`
+      : `export function ${options.functionName}(${options.params}) {\n${result.code}\n}\n`
 
     let current = ''
     try {

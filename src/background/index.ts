@@ -1,6 +1,7 @@
 import { refreshIp } from './ip-info'
 import { hasUserScripts, injectScript, syncRegisteredScript } from './script'
 import { getStorage, initStorage, synchronizeStorage, updateSettings } from './storage'
+import { getWebRtcPolicyStatus } from './webrtc'
 
 const initialize = async (refresh: boolean): Promise<void> => {
   let storage = await initStorage()
@@ -36,6 +37,9 @@ chrome.runtime.onMessage.addListener(((message, _sender, sendResponse) => {
       return true
     case 'api.check':
       void hasUserScripts().then(sendResponse)
+      return true
+    case 'webrtc.status':
+      void getWebRtcPolicyStatus().then(sendResponse)
       return true
   }
 }) as BackgroundMessage.Listener)

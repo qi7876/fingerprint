@@ -16,6 +16,11 @@ export default defineConfig({
       functionName: 'coreInject',
       params: '_args',
     }),
+    coreBundle({
+      format: 'iife',
+      inputFilePath: 'src/core/webrtc.ts',
+      outputFilePath: 'public/webrtc-protect.js',
+    }),
     crx({
       browser: 'chrome',
       manifest: chromeManifest,

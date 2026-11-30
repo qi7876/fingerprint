@@ -7,17 +7,63 @@ import {
   createInjectionConfig,
   formatAcceptLanguage,
   injectionConfigsEqual,
+  migrateStorage,
 } from '../src/config.ts'
 
-test('the new schema starts with only the three supported feature groups', () => {
-  assert.equal(STORAGE_SCHEMA_VERSION, 1)
+test('the schema starts with all top-level modules off by default', () => {
+  assert.equal(STORAGE_SCHEMA_VERSION, 2)
   assert.deepEqual(createDefaultSettings(), {
     ipEnabled: false,
     autoTimezone: true,
     autoLanguages: true,
-    webrtcEnabled: true,
+    webrtcProtection: false,
     fastInject: false,
   })
+})
+
+test('storage migration converts v1 inverted webrtcEnabled into v2 webrtcProtection', () => {
+  const ipInfo = {
+    ip: '203.0.113.1',
+    countryCode: 'US',
+    timezone: 'America/New_York',
+    languages: ['en-US', 'en'],
+    updatedAt: 1,
+  }
+
+  assert.deepEqual(
+    migrateStorage({
+      schemaVersion: 1,
+      settings: {
+        ipEnabled: true,
+        autoTimezone: true,
+        autoLanguages: false,
+        webrtcEnabled: false,
+        fastInject: true,
+      },
+      ipInfo,
+    }),
+    {
+      schemaVersion: 2,
+      settings: {
+        ipEnabled: true,
+        autoTimezone: true,
+        autoLanguages: false,
+        webrtcProtection: true,
+        fastInject: true,
+      },
+      ipInfo,
+    },
+  )
+
+  assert.equal(
+    migrateStorage({
+      schemaVersion: 1,
+      settings: { webrtcEnabled: true },
+    })?.settings.webrtcProtection,
+    false,
+  )
+
+  assert.equal(migrateStorage({ schemaVersion: 99, settings: {} }), undefined)
 })
 
 test('Accept-Language uses descending quality values with a safe floor', () => {
@@ -31,10 +77,11 @@ test('Accept-Language uses descending quality values with a safe floor', () => {
 
 test('injection config contains only active page overrides', () => {
   const storage = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     settings: {
       ...createDefaultSettings(),
       ipEnabled: true,
+      webrtcProtection: true,
     },
     ipInfo: {
       ip: '203.0.113.1',
@@ -47,7 +94,7 @@ test('injection config contains only active page overrides', () => {
   const config = createInjectionConfig(storage)
 
   assert.deepEqual(config, {
-    disableWebRtc: false,
+    disableWebRtc: true,
     languages: ['en-US', 'en'],
     timezone: 'America/New_York',
   })

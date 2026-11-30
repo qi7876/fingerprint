@@ -10,13 +10,18 @@ const element = <T extends HTMLElement>(id: string): T => {
 }
 
 const app = element<HTMLElement>('app')
+const status = element<HTMLDivElement>('status')
+
 const ipEnabled = element<HTMLInputElement>('ip-enabled')
+const ipBody = element<HTMLElement>('ip-body')
 const autoTimezone = element<HTMLInputElement>('auto-timezone')
 const autoLanguages = element<HTMLInputElement>('auto-languages')
-const webrtcEnabled = element<HTMLInputElement>('webrtc-enabled')
-const fastInjectEnabled = element<HTMLInputElement>('fast-inject-enabled')
 const refreshButton = element<HTMLButtonElement>('refresh-ip')
-const status = element<HTMLDivElement>('status')
+
+const webrtcProtection = element<HTMLInputElement>('webrtc-protection')
+const webrtcNotice = element<HTMLDivElement>('webrtc-notice')
+
+const fastInjectEnabled = element<HTMLInputElement>('fast-inject-enabled')
 
 const infoFields = {
   ip: element<HTMLElement>('ip-value'),
@@ -27,11 +32,24 @@ const infoFields = {
 }
 
 let storage: ExtensionStorage | undefined
+let webrtcPolicyStatus: WebRtcPolicyStatus | undefined
 
 const setStatus = (message?: string, kind: 'error' | 'warning' = 'error'): void => {
   status.hidden = message == null
   status.textContent = message ?? ''
   status.classList.toggle('warning', kind === 'warning')
+}
+
+const renderWebRtcNotice = (enabled: boolean): void => {
+  if (!enabled || webrtcPolicyStatus == null || !webrtcPolicyStatus.available || webrtcPolicyStatus.controlled) {
+    webrtcNotice.hidden = true
+    webrtcNotice.textContent = ''
+    return
+  }
+  webrtcNotice.hidden = false
+  webrtcNotice.textContent = webrtcPolicyStatus.levelOfControl === 'controlled_by_other_extensions'
+    ? 'Another extension controls Chrome\'s WebRTC network policy. Page API blocking is still active.'
+    : 'Browser policy restricts Chrome\'s WebRTC network setting. Page API blocking is still active.'
 }
 
 const render = (next: ExtensionStorage): void => {
@@ -41,12 +59,15 @@ const render = (next: ExtensionStorage): void => {
   ipEnabled.checked = settings.ipEnabled
   autoTimezone.checked = settings.autoTimezone
   autoLanguages.checked = settings.autoLanguages
-  webrtcEnabled.checked = settings.webrtcEnabled
+  webrtcProtection.checked = settings.webrtcProtection
   fastInjectEnabled.checked = settings.fastInject
 
+  ipBody.dataset.disabled = String(!settings.ipEnabled)
   autoTimezone.disabled = !settings.ipEnabled
   autoLanguages.disabled = !settings.ipEnabled
   refreshButton.disabled = !settings.ipEnabled
+
+  renderWebRtcNotice(settings.webrtcProtection)
 
   infoFields.ip.textContent = ipInfo?.ip || '--'
   infoFields.country.textContent = ipInfo?.countryCode || '--'
@@ -57,6 +78,15 @@ const render = (next: ExtensionStorage): void => {
     : new Date(ipInfo.updatedAt).toLocaleString('en-US')
 
   app.setAttribute('aria-busy', 'false')
+}
+
+const refreshWebRtcStatus = async (): Promise<void> => {
+  try {
+    webrtcPolicyStatus = await sendToBackground({ type: 'webrtc.status' })
+    if (storage != null) renderWebRtcNotice(storage.settings.webrtcProtection)
+  } catch {
+    // Keep the popup usable even if status lookup fails.
+  }
 }
 
 const saveSetting = async (key: keyof FingerprintSettings, value: boolean): Promise<void> => {
@@ -104,8 +134,10 @@ autoLanguages.addEventListener('change', () => {
   void saveSetting('autoLanguages', autoLanguages.checked)
 })
 
-webrtcEnabled.addEventListener('change', () => {
-  void saveSetting('webrtcEnabled', webrtcEnabled.checked)
+webrtcProtection.addEventListener('change', () => {
+  void saveSetting('webrtcProtection', webrtcProtection.checked).then(() => {
+    void refreshWebRtcStatus()
+  })
 })
 
 fastInjectEnabled.addEventListener('change', () => {
@@ -118,7 +150,7 @@ fastInjectEnabled.addEventListener('change', () => {
           && await sendToBackground({ type: 'api.check', api: 'userScripts' })
         if (!available) {
           fastInjectEnabled.checked = false
-          setStatus('Fast injection is unavailable or permission was denied.', 'warning')
+          setStatus('Fast Injection is unavailable or permission was denied.', 'warning')
           return
         }
       }
@@ -134,8 +166,14 @@ refreshButton.addEventListener('click', () => {
   void refreshIp()
 })
 
-void sendToBackground({ type: 'storage.get' })
-  .then(render)
+void Promise.all([
+  sendToBackground({ type: 'storage.get' }),
+  sendToBackground({ type: 'webrtc.status' }).catch(() => undefined),
+])
+  .then(([loadedStorage, policyStatus]) => {
+    webrtcPolicyStatus = policyStatus
+    render(loadedStorage)
+  })
   .catch((error: unknown) => {
     app.setAttribute('aria-busy', 'false')
     setStatus(error instanceof Error ? error.message : String(error))

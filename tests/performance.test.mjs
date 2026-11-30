@@ -6,11 +6,10 @@ import { createContext, runInContext } from 'node:vm'
 import { transformWithOxc } from 'vite'
 
 const coreUrl = new URL('../src/core/index.ts', import.meta.url)
+const webrtcUrl = new URL('../src/core/webrtc.ts', import.meta.url)
 
-const createCoreContext = async (config) => {
-  const source = await readFile(coreUrl, 'utf8')
-  const { code } = await transformWithOxc(source, coreUrl.pathname, { lang: 'ts' })
-  const context = createContext({ _args: { config } })
+const createBrowserContext = (extraGlobals = {}) => {
+  const context = createContext(extraGlobals)
   runInContext(`
     class Navigator {
       get language() {
@@ -22,11 +21,30 @@ const createCoreContext = async (config) => {
         return Object.freeze(['en-US', 'en'])
       }
     }
+    class HTMLIFrameElement {
+      constructor(frameWindow) {
+        this._frameWindow = frameWindow
+      }
+      get contentWindow() {
+        if (!(this instanceof HTMLIFrameElement)) throw new TypeError('Illegal invocation')
+        return this._frameWindow
+      }
+      get contentDocument() {
+        if (!(this instanceof HTMLIFrameElement)) throw new TypeError('Illegal invocation')
+        return this._frameWindow ? { defaultView: this._frameWindow } : null
+      }
+    }
     globalThis.Navigator = Navigator
     globalThis.navigator = new Navigator()
+    globalThis.HTMLIFrameElement = HTMLIFrameElement
     globalThis.window = globalThis
     globalThis.RTCPeerConnection = function RTCPeerConnection() {}
     globalThis.webkitRTCPeerConnection = function webkitRTCPeerConnection() {}
+    globalThis.mozRTCPeerConnection = function mozRTCPeerConnection() {}
+    globalThis.RTCDataChannel = function RTCDataChannel() {}
+    globalThis.RTCSessionDescription = function RTCSessionDescription() {}
+    globalThis.RTCIceCandidate = function RTCIceCandidate() {}
+    globalThis.RTCIceTransport = function RTCIceTransport() {}
     globalThis.MediaStreamTrack = function MediaStreamTrack() {}
     globalThis.navigator.mediaDevices = {}
     globalThis.navigator.getUserMedia = function getUserMedia() {}
@@ -40,29 +58,57 @@ const createCoreContext = async (config) => {
       MediaStreamTrack,
     }
   `, context)
+  return context
+}
+
+const createCoreContext = async (config) => {
+  const source = await readFile(coreUrl, 'utf8')
+  const { code } = await transformWithOxc(source, coreUrl.pathname, { lang: 'ts' })
+  const context = createBrowserContext({ _args: { config } })
+  runInContext(code, context)
+  return context
+}
+
+const createWebRtcContext = async () => {
+  const source = await readFile(webrtcUrl, 'utf8')
+  const { code } = await transformWithOxc(source, webrtcUrl.pathname, { lang: 'ts' })
+  const context = createBrowserContext()
   runInContext(code, context)
   return context
 }
 
 test('background startup and tab injection avoid repeated initialization checks', async () => {
-  const [background, script, storage] = await Promise.all([
+  const [background, script, storage, webrtc, manifest] = await Promise.all([
     readFile(new URL('../src/background/index.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/background/script.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/background/storage.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/background/webrtc.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../manifest.ts', import.meta.url), 'utf8'),
   ])
 
   assert.doesNotMatch(background, /void initialize\(\)\s*$/m)
   assert.doesNotMatch(script, /injectScript[\s\S]*ensureFastInject/)
   assert.match(script, /storage\.settings\.fastInject\) return/)
+  assert.match(script, /matchOriginAsFallback:\s*true/)
+  assert.match(script, /js:\s*\['webrtc-protect\.js'\]/)
   assert.match(storage, /let storagePromise:/)
+  assert.match(storage, /syncWebRtcPolicy/)
+  assert.match(storage, /syncWebRtcContentScript/)
+  assert.match(webrtc, /disable_non_proxied_udp/)
+  assert.match(webrtc, /policy\.clear\(\{\}\)/)
+  assert.match(manifest, /'privacy'/)
 })
 
 test('page injection avoids invasive browser API hooks', async () => {
-  const core = await readFile(new URL('../src/core/index.ts', import.meta.url), 'utf8')
+  const [core, webrtc] = await Promise.all([
+    readFile(coreUrl, 'utf8'),
+    readFile(webrtcUrl, 'utf8'),
+  ])
 
   assert.match(core, /const stableLanguages = Object\.freeze/)
   assert.match(core, /get: wrap\(languageDescriptor\.get/)
   assert.doesNotMatch(core, /MutationObserver|createObjectURL|SharedWorker|Function\.prototype\.toString/)
+  assert.doesNotMatch(webrtc, /MutationObserver|createObjectURL|SharedWorker|Function\.prototype\.toString/)
 })
 
 test('timezone injection preserves invalid Date and native local Date methods', async () => {
@@ -179,19 +225,72 @@ test('a blocked language patch does not prevent timezone injection', async () =>
   )
 })
 
-test('disabling WebRTC keeps ordinary media APIs available', async () => {
-  const context = await createCoreContext({ disableWebRtc: true })
-  const result = runInContext(`({
-    peerConnection: typeof RTCPeerConnection,
-    prefixedPeerConnection: typeof webkitRTCPeerConnection,
-    mediaDevices: navigator.mediaDevices === __native.mediaDevices,
-    getUserMedia: navigator.getUserMedia === __native.getUserMedia,
-    mediaStreamTrack: MediaStreamTrack === __native.MediaStreamTrack,
-  })`, context)
+for (const [label, create] of [
+  ['core injection', () => createCoreContext({ disableWebRtc: true })],
+  ['standalone WebRTC content script', () => createWebRtcContext()],
+]) {
+  test(`${label} removes WebRTC APIs, scrubs iframes, and preserves ordinary media APIs`, async () => {
+    const context = await create()
+    const result = runInContext(`(() => {
+      const sameOriginFrame = new HTMLIFrameElement({
+        RTCPeerConnection: function RTCPeerConnection() {},
+        RTCDataChannel: function RTCDataChannel() {},
+        RTCIceCandidate: function RTCIceCandidate() {},
+      })
+      const sameOriginWindow = sameOriginFrame.contentWindow
 
-  assert.equal(result.peerConnection, 'undefined')
-  assert.equal(result.prefixedPeerConnection, 'undefined')
-  assert.equal(result.mediaDevices, true)
-  assert.equal(result.getUserMedia, true)
-  assert.equal(result.mediaStreamTrack, true)
-})
+      const docFrame = new HTMLIFrameElement({
+        RTCPeerConnection: function RTCPeerConnection() {},
+      })
+      const docWindow = docFrame.contentDocument.defaultView
+
+      const crossOriginWindow = new Proxy({}, {
+        get() { throw new Error('SecurityError') },
+        has() { throw new Error('SecurityError') },
+      })
+      const crossOriginFrame = new HTMLIFrameElement(crossOriginWindow)
+      const returnedCrossOrigin = crossOriginFrame.contentWindow === crossOriginWindow
+
+      let illegalIframeReceiver = 'accepted'
+      try {
+        Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow').get.call({})
+      } catch (error) {
+        illegalIframeReceiver = error.name
+      }
+
+      return {
+        peerConnection: typeof globalThis.RTCPeerConnection,
+        hasPeerConnection: 'RTCPeerConnection' in globalThis,
+        prefixedPeerConnection: typeof globalThis.webkitRTCPeerConnection,
+        dataChannel: typeof globalThis.RTCDataChannel,
+        sessionDescription: typeof globalThis.RTCSessionDescription,
+        iceCandidate: typeof globalThis.RTCIceCandidate,
+        iceTransport: typeof globalThis.RTCIceTransport,
+        iframePeerConnection: 'RTCPeerConnection' in sameOriginWindow,
+        iframeDataChannel: 'RTCDataChannel' in sameOriginWindow,
+        docIframePeerConnection: 'RTCPeerConnection' in docWindow,
+        returnedCrossOrigin,
+        illegalIframeReceiver,
+        mediaDevices: navigator.mediaDevices === __native.mediaDevices,
+        getUserMedia: navigator.getUserMedia === __native.getUserMedia,
+        mediaStreamTrack: MediaStreamTrack === __native.MediaStreamTrack,
+      }
+    })()`, context)
+
+    assert.equal(result.peerConnection, 'undefined')
+    assert.equal(result.hasPeerConnection, false)
+    assert.equal(result.prefixedPeerConnection, 'undefined')
+    assert.equal(result.dataChannel, 'undefined')
+    assert.equal(result.sessionDescription, 'undefined')
+    assert.equal(result.iceCandidate, 'undefined')
+    assert.equal(result.iceTransport, 'undefined')
+    assert.equal(result.iframePeerConnection, false)
+    assert.equal(result.iframeDataChannel, false)
+    assert.equal(result.docIframePeerConnection, false)
+    assert.equal(result.returnedCrossOrigin, true)
+    assert.equal(result.illegalIframeReceiver, 'TypeError')
+    assert.equal(result.mediaDevices, true)
+    assert.equal(result.getUserMedia, true)
+    assert.equal(result.mediaStreamTrack, true)
+  })
+}

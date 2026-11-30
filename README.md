@@ -5,8 +5,8 @@ A small Manifest V3 browser extension for Chrome only.
 ## Features
 
 - IP Module: aligns the page timezone, browser languages, and `Accept-Language` with the public IP.
-- WebRTC: keeps native WebRTC enabled or disables its web-facing APIs completely.
-- Fast injection: injects early through Chrome's `userScripts` API, with a compatibility mode fallback.
+- WebRTC Protection: sets Chrome's `webRTCIPHandlingPolicy` to `disable_non_proxied_udp` and removes WebRTC peer-connection APIs at `document_start` across frames (including `about:blank` and `srcdoc` iframes) while keeping ordinary media APIs available.
+- Fast Injection: injects timezone and language overrides early through Chrome's `userScripts` API, with a compatibility mode fallback.
 
 The IP Module refreshes only when Chrome starts, when the module is enabled, or when the user refreshes it manually.
 

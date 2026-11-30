@@ -13,6 +13,9 @@ declare namespace BackgroundMessage {
     type: 'api.check'
     api: 'userScripts'
     $: boolean
+  } | {
+    type: 'webrtc.status'
+    $: WebRtcPolicyStatus
   }
 
   type ResultField = '$'

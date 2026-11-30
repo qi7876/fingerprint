@@ -2,6 +2,7 @@ import { coreInject } from '@/core/output'
 import { createInjectionConfig } from '@/config'
 
 const SCRIPT_ID = 'fingerprint-core'
+const WEBRTC_SCRIPT_ID = 'fingerprint-webrtc'
 let scriptCode: string | undefined
 
 export const hasUserScripts = async (): Promise<boolean> => {
@@ -15,8 +16,30 @@ export const hasUserScripts = async (): Promise<boolean> => {
 }
 
 const needsInjection = (config: InjectionConfig): boolean => (
-  config.disableWebRtc || config.languages != null || config.timezone != null
+  config.languages != null || config.timezone != null
 )
+
+export const syncWebRtcContentScript = async (enabled: boolean): Promise<void> => {
+  if (!enabled) {
+    await chrome.scripting.unregisterContentScripts({ ids: [WEBRTC_SCRIPT_ID] }).catch(() => undefined)
+    return
+  }
+
+  const scripts: chrome.scripting.RegisteredContentScript[] = [{
+    id: WEBRTC_SCRIPT_ID,
+    allFrames: true,
+    matchOriginAsFallback: true,
+    runAt: 'document_start',
+    world: 'MAIN',
+    matches: ['*://*/*'],
+    js: ['webrtc-protect.js'],
+  }]
+  try {
+    await chrome.scripting.updateContentScripts(scripts)
+  } catch {
+    await chrome.scripting.registerContentScripts(scripts)
+  }
+}
 
 export const injectScript = async (tabId: number, storage: ExtensionStorage): Promise<void> => {
   const config = createInjectionConfig(storage)

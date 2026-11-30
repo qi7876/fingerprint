@@ -2,10 +2,12 @@ import {
   createDefaultSettings,
   createInjectionConfig,
   injectionConfigsEqual,
+  migrateStorage,
   STORAGE_SCHEMA_VERSION,
 } from '@/config'
 import { requestHeaderValue, syncRequestHeader } from './request'
-import { syncRegisteredScript } from './script'
+import { syncRegisteredScript, syncWebRtcContentScript } from './script'
+import { syncWebRtcPolicy } from './webrtc'
 
 let cachedStorage: ExtensionStorage | undefined
 let storagePromise: Promise<ExtensionStorage> | undefined
@@ -15,25 +17,21 @@ const defaultStorage = (): ExtensionStorage => ({
   settings: createDefaultSettings(),
 })
 
-const isCurrentStorage = (value: Partial<ExtensionStorage>): value is ExtensionStorage => (
-  value.schemaVersion === STORAGE_SCHEMA_VERSION && value.settings != null
-)
-
 const loadStorage = async (): Promise<ExtensionStorage> => {
-  const current = await chrome.storage.local.get() as Partial<ExtensionStorage>
+  const current = await chrome.storage.local.get() as Record<string, unknown>
+  const migrated = migrateStorage(current)
 
-  if (!isCurrentStorage(current)) {
+  if (migrated == null) {
     const storage = defaultStorage()
     await chrome.storage.local.clear()
     await chrome.storage.local.set(storage)
     return storage
   }
 
-  return {
-    schemaVersion: STORAGE_SCHEMA_VERSION,
-    settings: { ...createDefaultSettings(), ...current.settings },
-    ipInfo: current.ipInfo,
+  if (current.schemaVersion !== STORAGE_SCHEMA_VERSION) {
+    await chrome.storage.local.set(migrated)
   }
+  return migrated
 }
 
 export const initStorage = (): Promise<ExtensionStorage> => {
@@ -65,7 +63,7 @@ const settingsEqual = (left: FingerprintSettings, right: FingerprintSettings): b
   left.ipEnabled === right.ipEnabled
   && left.autoTimezone === right.autoTimezone
   && left.autoLanguages === right.autoLanguages
-  && left.webrtcEnabled === right.webrtcEnabled
+  && left.webrtcProtection === right.webrtcProtection
   && left.fastInject === right.fastInject
 )
 
@@ -74,6 +72,15 @@ const synchronizeEffects = async (
   next: ExtensionStorage,
 ): Promise<ExtensionStorage> => {
   let effective = next
+  const webrtcChanged = previous == null
+    || previous.settings.webrtcProtection !== next.settings.webrtcProtection
+  if (webrtcChanged) {
+    await Promise.all([
+      syncWebRtcPolicy(next.settings.webrtcProtection),
+      syncWebRtcContentScript(next.settings.webrtcProtection),
+    ])
+  }
+
   const scriptChanged = previous == null
     || previous.settings.fastInject !== next.settings.fastInject
     || !injectionConfigsEqual(createInjectionConfig(previous), createInjectionConfig(next))
