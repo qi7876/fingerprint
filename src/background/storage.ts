@@ -3,6 +3,7 @@ import {
   createInjectionConfig,
   injectionConfigsEqual,
   migrateStorage,
+  normalizeSettings,
   STORAGE_SCHEMA_VERSION,
 } from '@/config'
 import { requestHeaderValue, syncRequestHeader } from './request'
@@ -61,8 +62,11 @@ export const replaceStorage = async (storage: ExtensionStorage): Promise<Extensi
 
 const settingsEqual = (left: FingerprintSettings, right: FingerprintSettings): boolean => (
   left.ipEnabled === right.ipEnabled
-  && left.autoTimezone === right.autoTimezone
-  && left.autoLanguages === right.autoLanguages
+  && left.timezoneEnabled === right.timezoneEnabled
+  && left.languagesEnabled === right.languagesEnabled
+  && left.timezone === right.timezone
+  && left.languages.length === right.languages.length
+  && left.languages.every((language, index) => language === right.languages[index])
   && left.webrtcProtection === right.webrtcProtection
   && left.fastInject === right.fastInject
 )
@@ -106,13 +110,13 @@ export const synchronizeStorage = async (storage: ExtensionStorage): Promise<Ext
 
 export const updateSettings = async (settings: FingerprintSettings): Promise<ExtensionStorage> => {
   const current = await getStorage()
-  const normalized = { ...createDefaultSettings(), ...settings }
-  if (settingsEqual(current.settings, normalized)) return current
+  const normalized = normalizeSettings(settings)
+  if (!normalized.ok) throw new Error(normalized.message)
+  if (settingsEqual(current.settings, normalized.value)) return current
 
   const next: ExtensionStorage = {
     ...current,
-    settings: normalized,
-    ipInfo: normalized.ipEnabled ? current.ipInfo : undefined,
+    settings: normalized.value,
   }
   await replaceStorage(next)
   return synchronizeEffects(current, next)

@@ -3,20 +3,17 @@ import { hasUserScripts, injectScript, syncRegisteredScript } from './script'
 import { getStorage, initStorage, synchronizeStorage, updateSettings } from './storage'
 import { getWebRtcPolicyStatus } from './webrtc'
 
-const initialize = async (refresh: boolean): Promise<void> => {
-  let storage = await initStorage()
-  if (refresh && storage.settings.ipEnabled) {
-    storage = await refreshIp(false).catch(() => storage)
-  }
+const initializeExtension = async (): Promise<void> => {
+  const storage = await initStorage()
   await synchronizeStorage(storage)
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  void initialize(false)
+  void initializeExtension()
 })
 
 chrome.runtime.onStartup.addListener(() => {
-  void initialize(true)
+  void initializeExtension()
 })
 
 chrome.runtime.onMessage.addListener(((message, _sender, sendResponse) => {
@@ -25,7 +22,12 @@ chrome.runtime.onMessage.addListener(((message, _sender, sendResponse) => {
       void getStorage().then(sendResponse)
       return true
     case 'settings.set':
-      void updateSettings(message.settings).then(sendResponse)
+      void updateSettings(message.settings)
+        .then((storage) => sendResponse({ ok: true, storage }))
+        .catch((error: unknown) => sendResponse({
+          ok: false,
+          message: error instanceof Error ? error.message : String(error),
+        }))
       return true
     case 'ip.refresh':
       void refreshIp()

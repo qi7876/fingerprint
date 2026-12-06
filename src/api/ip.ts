@@ -1,3 +1,5 @@
+import { parseTimezone } from '@/config'
+
 export type IPData = {
   query: string
   countryCode: string
@@ -20,11 +22,13 @@ export const IpApi = {
     if (!response.ok) throw new Error(`IP API returned ${response.status}`)
     const data: unknown = await response.json()
     if (!isIpData(data)) throw new Error('IP API returned an invalid response')
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone: data.timezone })
-    } catch {
+    const parsedTimezone = parseTimezone(data.timezone)
+    if (!parsedTimezone.ok || parsedTimezone.value === '') {
       throw new Error('IP API returned an invalid timezone')
     }
-    return data
+    return {
+      ...data,
+      timezone: parsedTimezone.value,
+    }
   },
 }

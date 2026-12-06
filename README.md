@@ -4,11 +4,11 @@ A small Manifest V3 browser extension for Chrome only.
 
 ## Features
 
-- IP Module: aligns the page timezone, browser languages, and `Accept-Language` with the public IP.
+- IP Module: sets the page timezone, browser languages, and `Accept-Language` header. You can edit the timezone and languages manually, or fetch them from `ip-api.com`.
 - WebRTC Protection: sets Chrome's `webRTCIPHandlingPolicy` to `disable_non_proxied_udp` and removes WebRTC peer-connection APIs at `document_start` across frames (including `about:blank` and `srcdoc` iframes) while keeping ordinary media APIs available.
 - Fast Injection: injects timezone and language overrides early through Chrome's `userScripts` API, with a compatibility mode fallback.
 
-The IP Module refreshes only when Chrome starts, when the module is enabled, or when the user refreshes it manually.
+Chrome startup keeps your saved timezone and languages. The extension fetches data from `ip-api.com` only when you click **Fetch from IP**, or when you enable the IP Module with no saved values.
 
 ## Local development and build
 

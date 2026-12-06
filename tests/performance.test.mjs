@@ -87,6 +87,8 @@ test('background startup and tab injection avoid repeated initialization checks'
   ])
 
   assert.doesNotMatch(background, /void initialize\(\)\s*$/m)
+  assert.doesNotMatch(background, /const initializeExtension[^}]*refreshIp/)
+  assert.doesNotMatch(background, /onStartup\.addListener\([^}]*refreshIp/)
   assert.doesNotMatch(script, /injectScript[\s\S]*ensureFastInject/)
   assert.match(script, /storage\.settings\.fastInject\) return/)
   assert.match(script, /matchOriginAsFallback:\s*true/)

@@ -4,23 +4,20 @@ import { getStorage, replaceAndSynchronizeStorage, replaceStorage } from './stor
 
 export const refreshIp = async (synchronize = true): Promise<ExtensionStorage> => {
   const current = await getStorage()
-  if (!current.settings.ipEnabled) {
-    if (current.ipInfo == null) return current
-    const next = { ...current, ipInfo: undefined }
-    return synchronize
-      ? replaceAndSynchronizeStorage(current, next)
-      : replaceStorage(next)
-  }
+  if (!current.settings.ipEnabled) return current
 
   const data = await IpApi.getIp()
   const languages = (countryLanguages as Record<string, string[]>)[data.countryCode] ?? []
   const next: ExtensionStorage = {
     ...current,
+    settings: {
+      ...current.settings,
+      timezone: data.timezone,
+      languages,
+    },
     ipInfo: {
       ip: data.query,
       countryCode: data.countryCode,
-      timezone: data.timezone,
-      languages,
       updatedAt: Date.now(),
     },
   }

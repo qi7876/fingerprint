@@ -11,16 +11,22 @@ test('popup exposes every supported setting in a monochrome UI without a framewo
 
   for (const id of [
     'ip-enabled',
-    'auto-timezone',
-    'auto-languages',
+    'timezone-enabled',
+    'timezone-input',
+    'timezone-list',
+    'languages-enabled',
+    'languages-input',
     'webrtc-protection',
     'fast-inject-enabled',
     'refresh-ip',
+    'save-ip',
   ]) {
     assert.match(html, new RegExp(`id=["']${id}["']`))
   }
 
   assert.doesNotMatch(html, /id=["']webrtc-enabled["']/)
+  assert.doesNotMatch(html, /id=["']auto-timezone["']/)
+  assert.doesNotMatch(html, /id=["']auto-languages["']/)
   assert.doesNotMatch(html, /class=["'](?:state-badge|summary-pill)["']/)
   assert.doesNotMatch(html, /<p[\s>]/)
   assert.match(html, /role=["']switch["']/)
