@@ -211,6 +211,10 @@ h1 {
   cursor: not-allowed;
 }
 
+.text-input[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
 .checkbox {
   flex: 0 0 auto;
   width: 15px;
