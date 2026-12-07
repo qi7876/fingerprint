@@ -1,10 +1,10 @@
 import { refreshIp } from './ip-info'
 import { hasUserScripts, injectScript, syncRegisteredScript } from './script'
-import { getStorage, initStorage, synchronizeStorage, updateSettings } from './storage'
+import { getStorage, synchronizeStorage, updateSettings } from './storage'
 import { getWebRtcPolicyStatus } from './webrtc'
 
 const initializeExtension = async (): Promise<void> => {
-  const storage = await initStorage()
+  const storage = await getStorage()
   await synchronizeStorage(storage)
 }
 
@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener(((message, _sender, sendResponse) => {
           message: error instanceof Error ? error.message : String(error),
         }))
       return true
-    case 'api.check':
+    case 'userScripts.check':
       void hasUserScripts().then(sendResponse)
       return true
     case 'webrtc.status':

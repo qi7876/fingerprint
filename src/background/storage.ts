@@ -2,8 +2,8 @@ import {
   createDefaultSettings,
   createInjectionConfig,
   injectionConfigsEqual,
-  migrateStorage,
   normalizeSettings,
+  parseStorage,
   STORAGE_SCHEMA_VERSION,
 } from '@/config'
 import { requestHeaderValue, syncRequestHeader } from './request'
@@ -20,22 +20,16 @@ const defaultStorage = (): ExtensionStorage => ({
 
 const loadStorage = async (): Promise<ExtensionStorage> => {
   const current = await chrome.storage.local.get() as Record<string, unknown>
-  const migrated = migrateStorage(current)
+  const parsed = parseStorage(current)
+  if (parsed != null) return parsed
 
-  if (migrated == null) {
-    const storage = defaultStorage()
-    await chrome.storage.local.clear()
-    await chrome.storage.local.set(storage)
-    return storage
-  }
-
-  if (current.schemaVersion !== STORAGE_SCHEMA_VERSION) {
-    await chrome.storage.local.set(migrated)
-  }
-  return migrated
+  const storage = defaultStorage()
+  await chrome.storage.local.clear()
+  await chrome.storage.local.set(storage)
+  return storage
 }
 
-export const initStorage = (): Promise<ExtensionStorage> => {
+export const getStorage = (): Promise<ExtensionStorage> => {
   if (cachedStorage != null) return Promise.resolve(cachedStorage)
   if (storagePromise != null) return storagePromise
 
@@ -51,9 +45,7 @@ export const initStorage = (): Promise<ExtensionStorage> => {
   return storagePromise
 }
 
-export const getStorage = (): Promise<ExtensionStorage> => initStorage()
-
-export const replaceStorage = async (storage: ExtensionStorage): Promise<ExtensionStorage> => {
+const replaceStorage = async (storage: ExtensionStorage): Promise<ExtensionStorage> => {
   cachedStorage = storage
   storagePromise = Promise.resolve(storage)
   await chrome.storage.local.set(storage)

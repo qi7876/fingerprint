@@ -21,7 +21,6 @@ type ExtensionStorage = {
 }
 
 type InjectionConfig = {
-  disableWebRtc: boolean
   languages?: readonly string[]
   timezone?: string
 }
@@ -30,5 +29,4 @@ type WebRtcPolicyStatus = {
   available: boolean
   controlled: boolean
   levelOfControl?: string
-  value?: string
 }

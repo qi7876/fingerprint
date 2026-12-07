@@ -7,9 +7,9 @@ import {
   createInjectionConfig,
   formatAcceptLanguage,
   injectionConfigsEqual,
-  migrateStorage,
   normalizeSettings,
   parseLanguages,
+  parseStorage,
   parseTimezone,
 } from '../src/config.ts'
 
@@ -26,89 +26,26 @@ test('the schema starts with all top-level modules off by default', () => {
   })
 })
 
-test('storage migration upgrades v1 and v2 storage into v3 manual-editable settings', () => {
-  const legacyIpInfo = {
+test('storage parsing accepts valid v3 records and rejects legacy or unknown schemas', () => {
+  const ipInfo = {
     ip: '203.0.113.1',
     countryCode: 'US',
-    timezone: 'America/New_York',
-    languages: ['en-US', 'en'],
     updatedAt: 1,
   }
 
   assert.deepEqual(
-    migrateStorage({
-      schemaVersion: 1,
-      settings: {
-        ipEnabled: true,
-        autoTimezone: true,
-        autoLanguages: false,
-        webrtcEnabled: false,
-        fastInject: true,
-      },
-      ipInfo: legacyIpInfo,
-    }),
-    {
-      schemaVersion: 3,
-      settings: {
-        ipEnabled: true,
-        timezoneEnabled: true,
-        languagesEnabled: false,
-        timezone: 'America/New_York',
-        languages: ['en-US', 'en'],
-        webrtcProtection: true,
-        fastInject: true,
-      },
-      ipInfo: {
-        ip: '203.0.113.1',
-        countryCode: 'US',
-        updatedAt: 1,
-      },
-    },
-  )
-
-  assert.deepEqual(
-    migrateStorage({
-      schemaVersion: 2,
-      settings: {
-        ipEnabled: true,
-        autoTimezone: false,
-        autoLanguages: true,
-        webrtcProtection: true,
-        fastInject: false,
-      },
-      ipInfo: legacyIpInfo,
-    }),
-    {
-      schemaVersion: 3,
-      settings: {
-        ipEnabled: true,
-        timezoneEnabled: false,
-        languagesEnabled: true,
-        timezone: 'America/New_York',
-        languages: ['en-US', 'en'],
-        webrtcProtection: true,
-        fastInject: false,
-      },
-      ipInfo: {
-        ip: '203.0.113.1',
-        countryCode: 'US',
-        updatedAt: 1,
-      },
-    },
-  )
-
-  assert.deepEqual(
-    migrateStorage({
+    parseStorage({
       schemaVersion: 3,
       settings: {
         ipEnabled: true,
         timezoneEnabled: true,
         languagesEnabled: true,
-        timezone: 'Asia/Tokyo',
-        languages: ['ja-JP', 'ja'],
+        timezone: 'asia/tokyo',
+        languages: ['ja-jp', 'ja'],
         webrtcProtection: false,
         fastInject: false,
       },
+      ipInfo,
     }),
     {
       schemaVersion: 3,
@@ -120,20 +57,33 @@ test('storage migration upgrades v1 and v2 storage into v3 manual-editable setti
         languages: ['ja-JP', 'ja'],
         webrtcProtection: false,
         fastInject: false,
+      },
+      ipInfo,
+    },
+  )
+
+  assert.deepEqual(
+    parseStorage({
+      schemaVersion: 3,
+      settings: {
+        ipEnabled: true,
+        timezone: 'Invalid/Zone',
+        languages: ['bad_tag'],
+      },
+    }),
+    {
+      schemaVersion: 3,
+      settings: {
+        ...createDefaultSettings(),
+        ipEnabled: true,
       },
       ipInfo: undefined,
     },
   )
 
-  assert.equal(
-    migrateStorage({
-      schemaVersion: 1,
-      settings: { webrtcEnabled: true },
-    })?.settings.webrtcProtection,
-    false,
-  )
-
-  assert.equal(migrateStorage({ schemaVersion: 99, settings: {} }), undefined)
+  assert.equal(parseStorage({ schemaVersion: 2, settings: {} }), undefined)
+  assert.equal(parseStorage({ schemaVersion: 1, settings: {} }), undefined)
+  assert.equal(parseStorage({ schemaVersion: 99, settings: {} }), undefined)
 })
 
 test('timezone and language parsers validate and canonicalize manual input', () => {
@@ -190,7 +140,6 @@ test('injection config uses active manual or fetched overrides without requiring
   const config = createInjectionConfig(storage)
 
   assert.deepEqual(config, {
-    disableWebRtc: true,
     languages: ['en-US', 'en'],
     timezone: 'America/New_York',
   })
@@ -207,7 +156,6 @@ test('injection config uses active manual or fetched overrides without requiring
       },
     }),
     {
-      disableWebRtc: true,
       languages: undefined,
       timezone: undefined,
     },
@@ -222,7 +170,6 @@ test('injection config uses active manual or fetched overrides without requiring
       },
     }),
     {
-      disableWebRtc: true,
       languages: undefined,
       timezone: undefined,
     },

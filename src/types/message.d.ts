@@ -10,8 +10,7 @@ declare namespace BackgroundMessage {
     type: 'ip.refresh'
     $: { ok: true; storage: ExtensionStorage } | { ok: false; message: string }
   } | {
-    type: 'api.check'
-    api: 'userScripts'
+    type: 'userScripts.check'
     $: boolean
   } | {
     type: 'webrtc.status'

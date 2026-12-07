@@ -60,5 +60,3 @@ export const coreBundle = (options: CoreBundleOptions): Plugin => {
     },
   }
 }
-
-export default coreBundle

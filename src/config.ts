@@ -77,24 +77,16 @@ export const normalizeSettings = (
 type RawIpInfo = {
   ip?: unknown
   countryCode?: unknown
-  timezone?: unknown
-  languages?: unknown
   updatedAt?: unknown
-}
-
-type RawSettings = Partial<FingerprintSettings> & {
-  autoTimezone?: boolean
-  autoLanguages?: boolean
-  webrtcEnabled?: boolean
 }
 
 type RawStorage = {
   schemaVersion?: number
-  settings?: RawSettings
+  settings?: Partial<FingerprintSettings>
   ipInfo?: RawIpInfo
 }
 
-const migrateIpInfo = (raw?: RawIpInfo): IpInfo | undefined => {
+const parseIpInfo = (raw?: RawIpInfo): IpInfo | undefined => {
   if (
     raw == null
     || typeof raw.ip !== 'string'
@@ -124,52 +116,23 @@ const safeLanguages = (value: unknown): string[] => {
   return parsed.ok ? parsed.value : []
 }
 
-export const migrateStorage = (raw: RawStorage): ExtensionStorage | undefined => {
-  if (raw.settings == null) return undefined
+export const parseStorage = (raw: RawStorage): ExtensionStorage | undefined => {
+  if (raw.schemaVersion !== STORAGE_SCHEMA_VERSION || raw.settings == null) return undefined
   const defaults = createDefaultSettings()
-  const ipInfo = migrateIpInfo(raw.ipInfo)
 
-  if (raw.schemaVersion === STORAGE_SCHEMA_VERSION) {
-    return {
-      schemaVersion: STORAGE_SCHEMA_VERSION,
-      settings: {
-        ipEnabled: raw.settings.ipEnabled ?? defaults.ipEnabled,
-        timezoneEnabled: raw.settings.timezoneEnabled ?? defaults.timezoneEnabled,
-        languagesEnabled: raw.settings.languagesEnabled ?? defaults.languagesEnabled,
-        timezone: safeTimezone(raw.settings.timezone),
-        languages: safeLanguages(raw.settings.languages),
-        webrtcProtection: raw.settings.webrtcProtection ?? defaults.webrtcProtection,
-        fastInject: raw.settings.fastInject ?? defaults.fastInject,
-      },
-      ipInfo,
-    }
+  return {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    settings: {
+      ipEnabled: raw.settings.ipEnabled ?? defaults.ipEnabled,
+      timezoneEnabled: raw.settings.timezoneEnabled ?? defaults.timezoneEnabled,
+      languagesEnabled: raw.settings.languagesEnabled ?? defaults.languagesEnabled,
+      timezone: safeTimezone(raw.settings.timezone),
+      languages: safeLanguages(raw.settings.languages),
+      webrtcProtection: raw.settings.webrtcProtection ?? defaults.webrtcProtection,
+      fastInject: raw.settings.fastInject ?? defaults.fastInject,
+    },
+    ipInfo: parseIpInfo(raw.ipInfo),
   }
-
-  if (raw.schemaVersion === 2 || raw.schemaVersion === 1) {
-    const webrtcProtection = raw.schemaVersion === 1
-      ? raw.settings.webrtcProtection ?? (
-        raw.settings.webrtcEnabled === undefined
-          ? defaults.webrtcProtection
-          : !raw.settings.webrtcEnabled
-      )
-      : raw.settings.webrtcProtection ?? defaults.webrtcProtection
-
-    return {
-      schemaVersion: STORAGE_SCHEMA_VERSION,
-      settings: {
-        ipEnabled: raw.settings.ipEnabled ?? defaults.ipEnabled,
-        timezoneEnabled: raw.settings.timezoneEnabled ?? raw.settings.autoTimezone ?? defaults.timezoneEnabled,
-        languagesEnabled: raw.settings.languagesEnabled ?? raw.settings.autoLanguages ?? defaults.languagesEnabled,
-        timezone: safeTimezone(raw.settings.timezone ?? raw.ipInfo?.timezone),
-        languages: safeLanguages(raw.settings.languages ?? raw.ipInfo?.languages),
-        webrtcProtection,
-        fastInject: raw.settings.fastInject ?? defaults.fastInject,
-      },
-      ipInfo,
-    }
-  }
-
-  return undefined
 }
 
 export const formatAcceptLanguage = (languages: readonly string[]): string => {
@@ -181,7 +144,6 @@ export const formatAcceptLanguage = (languages: readonly string[]): string => {
 }
 
 export const createInjectionConfig = ({ settings }: ExtensionStorage): InjectionConfig => ({
-  disableWebRtc: settings.webrtcProtection,
   languages: settings.ipEnabled && settings.languagesEnabled && settings.languages.length > 0
     ? settings.languages
     : undefined,
@@ -191,8 +153,7 @@ export const createInjectionConfig = ({ settings }: ExtensionStorage): Injection
 })
 
 export const injectionConfigsEqual = (left: InjectionConfig, right: InjectionConfig): boolean => (
-  left.disableWebRtc === right.disableWebRtc
-  && left.timezone === right.timezone
+  left.timezone === right.timezone
   && left.languages?.length === right.languages?.length
   && left.languages?.every((language, index) => language === right.languages?.[index]) !== false
 )

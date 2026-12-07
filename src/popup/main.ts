@@ -1,7 +1,6 @@
 import './index.css'
 
 import { parseLanguages, parseTimezone } from '@/config'
-import { requestPermission } from '@/utils/browser'
 import { sendToBackground } from '@/utils/message'
 
 const element = <T extends HTMLElement>(id: string): T => {
@@ -246,9 +245,10 @@ fastInjectEnabled.addEventListener('change', () => {
     try {
       const enabled = fastInjectEnabled.checked
       if (enabled) {
-        const granted = await requestPermission('userScripts')
+        const granted = await chrome.permissions.request({ permissions: ['userScripts'] })
+          .catch(() => false)
         const available = granted
-          && await sendToBackground({ type: 'api.check', api: 'userScripts' })
+          && await sendToBackground({ type: 'userScripts.check' })
         if (!available) {
           fastInjectEnabled.checked = false
           setStatus('Fast Injection is unavailable or permission was denied.', 'warning')

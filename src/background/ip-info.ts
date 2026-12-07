@@ -1,12 +1,12 @@
-import { IpApi } from '@/api/ip'
+import { fetchIpData } from '@/api/ip'
 import countryLanguages from '@/data/country_languages.json'
-import { getStorage, replaceAndSynchronizeStorage, replaceStorage } from './storage'
+import { getStorage, replaceAndSynchronizeStorage } from './storage'
 
-export const refreshIp = async (synchronize = true): Promise<ExtensionStorage> => {
+export const refreshIp = async (): Promise<ExtensionStorage> => {
   const current = await getStorage()
   if (!current.settings.ipEnabled) return current
 
-  const data = await IpApi.getIp()
+  const data = await fetchIpData()
   const languages = (countryLanguages as Record<string, string[]>)[data.countryCode] ?? []
   const next: ExtensionStorage = {
     ...current,
@@ -21,7 +21,5 @@ export const refreshIp = async (synchronize = true): Promise<ExtensionStorage> =
       updatedAt: Date.now(),
     },
   }
-  return synchronize
-    ? replaceAndSynchronizeStorage(current, next)
-    : replaceStorage(next)
+  return replaceAndSynchronizeStorage(current, next)
 }
