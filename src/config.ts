@@ -1,57 +1,138 @@
-export const STORAGE_SCHEMA_VERSION = 2 as const
+export const STORAGE_SCHEMA_VERSION = 3 as const
 
 export const createDefaultSettings = (): FingerprintSettings => ({
   ipEnabled: false,
-  autoTimezone: true,
-  autoLanguages: true,
+  timezoneEnabled: true,
+  languagesEnabled: true,
+  timezone: '',
+  languages: [],
   webrtcProtection: false,
   fastInject: false,
 })
 
-type RawStorage = {
-  schemaVersion?: number
-  settings?: Partial<FingerprintSettings> & { webrtcEnabled?: boolean }
-  ipInfo?: IpInfo
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; message: string }
+
+export const parseTimezone = (input: string): ParseResult<string> => {
+  const trimmed = input.trim()
+  if (trimmed === '') return { ok: true, value: '' }
+  try {
+    const resolved = new Intl.DateTimeFormat('en-US', { timeZone: trimmed })
+      .resolvedOptions()
+      .timeZone
+    return { ok: true, value: resolved }
+  } catch {
+    return { ok: false, message: `Invalid timezone: "${trimmed}".` }
+  }
 }
 
-export const migrateStorage = (raw: RawStorage): ExtensionStorage | undefined => {
-  if (raw.settings == null) return undefined
+export const parseLanguages = (input: string | readonly string[]): ParseResult<string[]> => {
+  const parts = (typeof input === 'string' ? input.split(/[,，]/) : input)
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const part of parts) {
+    let canonical: string | undefined
+    try {
+      [canonical] = Intl.getCanonicalLocales(part)
+    } catch {
+      return { ok: false, message: `Invalid language tag: "${part}".` }
+    }
+    if (canonical == null) {
+      return { ok: false, message: `Invalid language tag: "${part}".` }
+    }
+    if (!seen.has(canonical)) {
+      seen.add(canonical)
+      result.push(canonical)
+    }
+  }
+  return { ok: true, value: result }
+}
+
+export const normalizeSettings = (
+  input: Partial<FingerprintSettings>,
+): ParseResult<FingerprintSettings> => {
+  const defaults = createDefaultSettings()
+  const timezone = parseTimezone(typeof input.timezone === 'string' ? input.timezone : defaults.timezone)
+  if (!timezone.ok) return timezone
+
+  const languages = parseLanguages(Array.isArray(input.languages) ? input.languages : defaults.languages)
+  if (!languages.ok) return languages
+
+  return {
+    ok: true,
+    value: {
+      ipEnabled: input.ipEnabled ?? defaults.ipEnabled,
+      timezoneEnabled: input.timezoneEnabled ?? defaults.timezoneEnabled,
+      languagesEnabled: input.languagesEnabled ?? defaults.languagesEnabled,
+      timezone: timezone.value,
+      languages: languages.value,
+      webrtcProtection: input.webrtcProtection ?? defaults.webrtcProtection,
+      fastInject: input.fastInject ?? defaults.fastInject,
+    },
+  }
+}
+
+type RawIpInfo = {
+  ip?: unknown
+  countryCode?: unknown
+  updatedAt?: unknown
+}
+
+type RawStorage = {
+  schemaVersion?: number
+  settings?: Partial<FingerprintSettings>
+  ipInfo?: RawIpInfo
+}
+
+const parseIpInfo = (raw?: RawIpInfo): IpInfo | undefined => {
+  if (
+    raw == null
+    || typeof raw.ip !== 'string'
+    || typeof raw.countryCode !== 'string'
+    || typeof raw.updatedAt !== 'number'
+  ) {
+    return undefined
+  }
+  return {
+    ip: raw.ip,
+    countryCode: raw.countryCode,
+    updatedAt: raw.updatedAt,
+  }
+}
+
+const safeTimezone = (value: unknown): string => {
+  if (typeof value !== 'string') return ''
+  const parsed = parseTimezone(value)
+  return parsed.ok ? parsed.value : ''
+}
+
+const safeLanguages = (value: unknown): string[] => {
+  if (!Array.isArray(value) || !value.every((item): item is string => typeof item === 'string')) {
+    return []
+  }
+  const parsed = parseLanguages(value)
+  return parsed.ok ? parsed.value : []
+}
+
+export const parseStorage = (raw: RawStorage): ExtensionStorage | undefined => {
+  if (raw.schemaVersion !== STORAGE_SCHEMA_VERSION || raw.settings == null) return undefined
   const defaults = createDefaultSettings()
 
-  if (raw.schemaVersion === STORAGE_SCHEMA_VERSION) {
-    return {
-      schemaVersion: STORAGE_SCHEMA_VERSION,
-      settings: {
-        ipEnabled: raw.settings.ipEnabled ?? defaults.ipEnabled,
-        autoTimezone: raw.settings.autoTimezone ?? defaults.autoTimezone,
-        autoLanguages: raw.settings.autoLanguages ?? defaults.autoLanguages,
-        webrtcProtection: raw.settings.webrtcProtection ?? defaults.webrtcProtection,
-        fastInject: raw.settings.fastInject ?? defaults.fastInject,
-      },
-      ipInfo: raw.ipInfo,
-    }
+  return {
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    settings: {
+      ipEnabled: raw.settings.ipEnabled ?? defaults.ipEnabled,
+      timezoneEnabled: raw.settings.timezoneEnabled ?? defaults.timezoneEnabled,
+      languagesEnabled: raw.settings.languagesEnabled ?? defaults.languagesEnabled,
+      timezone: safeTimezone(raw.settings.timezone),
+      languages: safeLanguages(raw.settings.languages),
+      webrtcProtection: raw.settings.webrtcProtection ?? defaults.webrtcProtection,
+      fastInject: raw.settings.fastInject ?? defaults.fastInject,
+    },
+    ipInfo: parseIpInfo(raw.ipInfo),
   }
-
-  if (raw.schemaVersion === 1) {
-    const webrtcProtection = raw.settings.webrtcProtection ?? (
-      raw.settings.webrtcEnabled === undefined
-        ? defaults.webrtcProtection
-        : !raw.settings.webrtcEnabled
-    )
-    return {
-      schemaVersion: STORAGE_SCHEMA_VERSION,
-      settings: {
-        ipEnabled: raw.settings.ipEnabled ?? defaults.ipEnabled,
-        autoTimezone: raw.settings.autoTimezone ?? defaults.autoTimezone,
-        autoLanguages: raw.settings.autoLanguages ?? defaults.autoLanguages,
-        webrtcProtection,
-        fastInject: raw.settings.fastInject ?? defaults.fastInject,
-      },
-      ipInfo: raw.ipInfo,
-    }
-  }
-
-  return undefined
 }
 
 export const formatAcceptLanguage = (languages: readonly string[]): string => {
@@ -62,19 +143,17 @@ export const formatAcceptLanguage = (languages: readonly string[]): string => {
   ))].join(',')
 }
 
-export const createInjectionConfig = ({ settings, ipInfo }: ExtensionStorage): InjectionConfig => ({
-  disableWebRtc: settings.webrtcProtection,
-  languages: settings.ipEnabled && settings.autoLanguages && ipInfo?.languages.length
-    ? ipInfo.languages
+export const createInjectionConfig = ({ settings }: ExtensionStorage): InjectionConfig => ({
+  languages: settings.ipEnabled && settings.languagesEnabled && settings.languages.length > 0
+    ? settings.languages
     : undefined,
-  timezone: settings.ipEnabled && settings.autoTimezone
-    ? ipInfo?.timezone
+  timezone: settings.ipEnabled && settings.timezoneEnabled && settings.timezone !== ''
+    ? settings.timezone
     : undefined,
 })
 
 export const injectionConfigsEqual = (left: InjectionConfig, right: InjectionConfig): boolean => (
-  left.disableWebRtc === right.disableWebRtc
-  && left.timezone === right.timezone
+  left.timezone === right.timezone
   && left.languages?.length === right.languages?.length
   && left.languages?.every((language, index) => language === right.languages?.[index]) !== false
 )

@@ -1,7 +1,9 @@
 type FingerprintSettings = {
   ipEnabled: boolean
-  autoTimezone: boolean
-  autoLanguages: boolean
+  timezoneEnabled: boolean
+  languagesEnabled: boolean
+  timezone: string
+  languages: string[]
   webrtcProtection: boolean
   fastInject: boolean
 }
@@ -9,19 +11,16 @@ type FingerprintSettings = {
 type IpInfo = {
   ip: string
   countryCode: string
-  timezone: string
-  languages: string[]
   updatedAt: number
 }
 
 type ExtensionStorage = {
-  schemaVersion: 2
+  schemaVersion: 3
   settings: FingerprintSettings
   ipInfo?: IpInfo
 }
 
 type InjectionConfig = {
-  disableWebRtc: boolean
   languages?: readonly string[]
   timezone?: string
 }
@@ -30,5 +29,4 @@ type WebRtcPolicyStatus = {
   available: boolean
   controlled: boolean
   levelOfControl?: string
-  value?: string
 }

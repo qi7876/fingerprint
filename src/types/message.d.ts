@@ -5,13 +5,12 @@ declare namespace BackgroundMessage {
   } | {
     type: 'settings.set'
     settings: FingerprintSettings
-    $: ExtensionStorage
+    $: { ok: true; storage: ExtensionStorage } | { ok: false; message: string }
   } | {
     type: 'ip.refresh'
     $: { ok: true; storage: ExtensionStorage } | { ok: false; message: string }
   } | {
-    type: 'api.check'
-    api: 'userScripts'
+    type: 'userScripts.check'
     $: boolean
   } | {
     type: 'webrtc.status'

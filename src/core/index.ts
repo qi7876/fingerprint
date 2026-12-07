@@ -6,7 +6,6 @@ type CoreArguments = {
 
 type RuntimeGlobal = typeof globalThis & {
   Navigator?: typeof Navigator
-  window?: Window & typeof globalThis
 }
 
 const args = _args as CoreArguments
@@ -24,7 +23,7 @@ const install = (runtime: RuntimeGlobal, config: InjectionConfig): void => {
     new Proxy(target, handler)
   )
 
-  const { disableWebRtc, languages, timezone } = config
+  const { languages, timezone } = config
 
   const installLanguages = (): void => {
     if (languages == null || languages.length === 0) return
@@ -183,100 +182,8 @@ const install = (runtime: RuntimeGlobal, config: InjectionConfig): void => {
     }
   }
 
-  const disablePeerConnection = (): void => {
-    if (!disableWebRtc || runtime.window == null) return
-    const webrtcMarker = '__fingerprint_webrtc_blocked__'
-    const webrtcKeys = [
-      'RTCPeerConnection',
-      'webkitRTCPeerConnection',
-      'mozRTCPeerConnection',
-      'RTCDataChannel',
-      'RTCSessionDescription',
-      'webkitRTCSessionDescription',
-      'mozRTCSessionDescription',
-      'RTCIceCandidate',
-      'webkitRTCIceCandidate',
-      'mozRTCIceCandidate',
-      'RTCIceTransport',
-    ] as const
-
-    const blockWindow = (targetWindow: Window & typeof globalThis): void => {
-      const record = targetWindow as unknown as Record<string, unknown>
-      try {
-        if (record[webrtcMarker]) return
-        Object.defineProperty(targetWindow, webrtcMarker, { value: true })
-      } catch {
-        return
-      }
-
-      for (const key of webrtcKeys) {
-        if (!(key in targetWindow)) continue
-        try {
-          delete record[key]
-        } catch {
-          // Fall back to shadowing the property when delete fails.
-        }
-        if (!(key in targetWindow)) continue
-        try {
-          Object.defineProperty(targetWindow, key, {
-            configurable: true,
-            enumerable: false,
-            value: undefined,
-          })
-        } catch {
-          // Keep an individual native alias when the host does not allow patching it.
-        }
-      }
-
-      try {
-        const iframePrototype = targetWindow.HTMLIFrameElement?.prototype
-        if (iframePrototype == null) return
-
-        const contentWindowDescriptor = Object.getOwnPropertyDescriptor(
-          iframePrototype,
-          'contentWindow',
-        )
-        if (contentWindowDescriptor?.get != null) {
-          Object.defineProperty(iframePrototype, 'contentWindow', {
-            ...contentWindowDescriptor,
-            get: wrap(contentWindowDescriptor.get, {
-              apply(target, thisArg, callArgs) {
-                const frameWindow = Reflect.apply(target, thisArg, callArgs) as (Window & typeof globalThis) | null
-                if (frameWindow != null) blockWindow(frameWindow)
-                return frameWindow
-              },
-            }),
-          })
-        }
-
-        const contentDocumentDescriptor = Object.getOwnPropertyDescriptor(
-          iframePrototype,
-          'contentDocument',
-        )
-        if (contentDocumentDescriptor?.get != null) {
-          Object.defineProperty(iframePrototype, 'contentDocument', {
-            ...contentDocumentDescriptor,
-            get: wrap(contentDocumentDescriptor.get, {
-              apply(target, thisArg, callArgs) {
-                const frameDocument = Reflect.apply(target, thisArg, callArgs) as Document | null
-                const frameWindow = frameDocument?.defaultView as (Window & typeof globalThis) | null | undefined
-                if (frameWindow != null) blockWindow(frameWindow)
-                return frameDocument
-              },
-            }),
-          })
-        }
-      } catch {
-        // Keep native iframe accessors when the host locks down the prototype.
-      }
-    }
-
-    blockWindow(runtime.window)
-  }
-
   installLanguages()
   installTimezone()
-  disablePeerConnection()
 }
 
 install(globalThis as RuntimeGlobal, args.config)

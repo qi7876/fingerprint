@@ -14,18 +14,15 @@ export const getWebRtcPolicyStatus = async (): Promise<WebRtcPolicyStatus> => {
       available: true,
       controlled: POLICY_CONTROLLED_LEVELS.has(details.levelOfControl),
       levelOfControl: details.levelOfControl,
-      value: details.value,
     }
   } catch {
     return { available: false, controlled: false }
   }
 }
 
-export const syncWebRtcPolicy = async (enabled: boolean): Promise<WebRtcPolicyStatus> => {
+export const syncWebRtcPolicy = async (enabled: boolean): Promise<void> => {
   const policy = chrome.privacy?.network?.webRTCIPHandlingPolicy
-  if (policy == null) {
-    return { available: false, controlled: false }
-  }
+  if (policy == null) return
   try {
     if (enabled) {
       await policy.set({ value: 'disable_non_proxied_udp' })
@@ -35,5 +32,4 @@ export const syncWebRtcPolicy = async (enabled: boolean): Promise<WebRtcPolicySt
   } catch {
     // Another extension or enterprise policy may control this setting.
   }
-  return getWebRtcPolicyStatus()
 }

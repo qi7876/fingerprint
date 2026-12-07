@@ -33,26 +33,54 @@
         </label>
 
         <div id="ip-body" class="card-body" data-disabled="true">
-          <div class="setting-list">
-            <label class="setting-row" for="auto-timezone">
-              <span>Set timezone automatically</span>
-              <input id="auto-timezone" class="checkbox" type="checkbox" />
-            </label>
-            <label class="setting-row" for="auto-languages">
-              <span>Set languages automatically</span>
-              <input id="auto-languages" class="checkbox" type="checkbox" />
-            </label>
-          </div>
+          <form id="ip-form" novalidate>
+            <div class="setting-list">
+              <div class="field-group">
+                <label class="setting-row" for="timezone-enabled">
+                  <span>Timezone</span>
+                  <input id="timezone-enabled" class="checkbox" type="checkbox" />
+                </label>
+                <input
+                  id="timezone-input"
+                  class="text-input"
+                  type="text"
+                  list="timezone-list"
+                  placeholder="e.g. America/New_York"
+                  aria-label="Timezone"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <datalist id="timezone-list"></datalist>
+              </div>
 
-          <dl class="ip-info">
-            <div><dt>IP</dt><dd id="ip-value">--</dd></div>
-            <div><dt>Country</dt><dd id="country-value">--</dd></div>
-            <div><dt>Timezone</dt><dd id="timezone-value">--</dd></div>
-            <div><dt>Languages</dt><dd id="languages-value">--</dd></div>
-            <div><dt>Updated</dt><dd id="updated-value">--</dd></div>
-          </dl>
+              <div class="field-group">
+                <label class="setting-row" for="languages-enabled">
+                  <span>Languages</span>
+                  <input id="languages-enabled" class="checkbox" type="checkbox" />
+                </label>
+                <input
+                  id="languages-input"
+                  class="text-input"
+                  type="text"
+                  placeholder="e.g. en-US, en"
+                  aria-label="Languages"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+            </div>
 
-          <button id="refresh-ip" class="primary-button" type="button">Refresh IP</button>
+            <dl class="ip-info">
+              <div><dt>IP</dt><dd id="ip-value">--</dd></div>
+              <div><dt>Country</dt><dd id="country-value">--</dd></div>
+              <div><dt>Updated</dt><dd id="updated-value">--</dd></div>
+            </dl>
+
+            <div class="button-row">
+              <button id="refresh-ip" class="secondary-button" type="button">Fetch from IP</button>
+              <button id="save-ip" class="primary-button" type="submit">Save</button>
+            </div>
+          </form>
         </div>
       </section>
 

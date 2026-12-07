@@ -6,8 +6,10 @@ const removeLanguageRule = async (): Promise<void> => {
   await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [LANGUAGE_RULE_ID] })
 }
 
-export const requestHeaderValue = ({ settings, ipInfo }: ExtensionStorage): string => {
-  const languages = settings.ipEnabled && settings.autoLanguages ? ipInfo?.languages : undefined
+export const requestHeaderValue = ({ settings }: ExtensionStorage): string => {
+  const languages = settings.ipEnabled && settings.languagesEnabled && settings.languages.length > 0
+    ? settings.languages
+    : undefined
   return languages == null ? '' : formatAcceptLanguage(languages)
 }
 
